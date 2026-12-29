@@ -9,6 +9,10 @@ updates:
   - package-ecosystem: docker-compose
     directory: /stack
     schedule: { interval: weekly }
+    ignore:
+      # Major versions can't read the old data files. Needs a dump and restore.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

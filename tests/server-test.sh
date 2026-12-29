@@ -167,7 +167,7 @@ run_checks() {
     step "Restart the server"
     boot_before=$(on_server cat /proc/sys/kernel/random/boot_id)
     on_server sudo systemctl reboot || true
-    # shellcheck disable=SC2329 # Called through wait_for.
+    # shellcheck disable=SC2317,SC2329 # called through wait_for
     rebooted() {
         local boot_now
         boot_now=$(on_server cat /proc/sys/kernel/random/boot_id) || return 1
