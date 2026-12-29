@@ -1,0 +1,68 @@
+- name: Create the private settings folder
+  ansible.builtin.file:
+    path: /etc/blueprint
+    state: directory
+    mode: "0700"
+
+- name: Save where backups go and their password
+  ansible.builtin.copy:
+    dest: /etc/blueprint/{{ item.name }}
+    content: "{{ item.value }}\n"
+    mode: "0600"
+  loop:
+    - { name: restic-repository, value: "{{ restic_repository }}" }
+    - { name: restic-password, value: "{{ restic_password }}" }
+  no_log: true
+
+- name: Look for an existing backup store
+  ansible.builtin.command: restic cat config
+  environment: &restic_environment
+    RESTIC_REPOSITORY_FILE: /etc/blueprint/restic-repository
+    RESTIC_PASSWORD_FILE: /etc/blueprint/restic-password
+    RESTIC_CACHE_DIR: /var/cache/restic
+  register: backup_store
+  changed_when: false
+  failed_when: false
+
+# Restic refuses to do this over an existing store, so it cannot wipe one.
+- name: Create the backup store
+  ansible.builtin.command: restic init
+  environment: *restic_environment
+  when: backup_store.rc != 0
+  changed_when: true
+
+- name: Add the backup service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/blueprint-backup.service
+    content: |
+      [Unit]
+      Description=Back up the database
+      Wants=network-online.target
+      After=network-online.target docker.service
+
+      [Service]
+      Type=oneshot
+      ExecStart=/opt/blueprint/scripts/backup.sh
+    mode: "0644"
+
+- name: Add the nightly schedule
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/blueprint-backup.timer
+    content: |
+      [Unit]
+      Description=Back up the database every night
+
+      [Timer]
+      OnCalendar=*-*-* 03:00
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+    mode: "0644"
+
+- name: Start the nightly schedule
+  ansible.builtin.systemd_service:
+    name: blueprint-backup.timer
+    daemon_reload: true
+    enabled: true
+    state: started

@@ -1,0 +1,40 @@
+- name: Build the server
+  hosts: all
+  become: true
+  vars:
+    admin_user: deploy
+    # Kept out of files: export these before running the playbook.
+    restic_repository: "{{ lookup('ansible.builtin.env', 'RESTIC_REPOSITORY') }}"
+    restic_password: "{{ lookup('ansible.builtin.env', 'RESTIC_PASSWORD') }}"
+
+  pre_tasks:
+    - name: Check the settings and the operating system
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_version'] == '24.04'
+          - site_domain | length > 0
+          - admin_public_key is match('(ssh|ecdsa|sk)-')
+          - restic_repository | length > 0
+          - restic_password | length > 0
+        fail_msg: Needs Ubuntu 24.04, the inventory settings, RESTIC_REPOSITORY and RESTIC_PASSWORD
+        quiet: true
+
+  tasks:
+    - name: Install packages and automatic updates
+      ansible.builtin.import_tasks: tasks/base.yml
+
+    - name: Secure the server
+      ansible.builtin.import_tasks: tasks/security.yml
+
+    - name: Set up backups
+      ansible.builtin.import_tasks: tasks/backup.yml
+
+    - name: Deploy the app
+      ansible.builtin.import_tasks: tasks/app.yml
+
+  handlers:
+    - name: Reload SSH
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded

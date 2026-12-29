@@ -1,0 +1,43 @@
+- name: Install security updates
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install the packages the server needs
+  ansible.builtin.apt:
+    name:
+      - docker.io
+      - docker-buildx
+      - docker-compose-v2
+      - restic
+      - ufw
+      - unattended-upgrades
+
+- name: Turn on automatic security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52-blueprint
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "05:00";
+    mode: "0644"
+
+# Without this, container logs grow until the disk is full.
+- name: Limit the size of container logs
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: |
+      {
+        "log-driver": "local",
+        "live-restore": true
+      }
+    mode: "0644"
+  register: docker_settings
+
+- name: Start Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: "{{ 'restarted' if docker_settings is changed else 'started' }}"

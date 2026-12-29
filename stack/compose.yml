@@ -1,0 +1,62 @@
+name: blueprint
+
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+    networks: [web]
+    depends_on:
+      app:
+        condition: service_healthy
+
+  app:
+    image: blueprint-app:${APP_VERSION:?}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      APP_VERSION: ${APP_VERSION}
+      PGHOST: db
+      PGUSER: app
+      PGDATABASE: app
+      PGPASSWORD: ${DB_PASSWORD:?}
+    networks: [web, database]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - db-data:/var/lib/postgresql
+    networks: [database]
+    healthcheck:
+      # Over TCP, because the image runs a temporary server while it sets up.
+      test: pg_isready -q -h 127.0.0.1 -U app
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+networks:
+  web:
+  database:
+    internal: true # No route to or from the internet.
+
+volumes:
+  caddy-data:
+  db-data:

@@ -1,0 +1,44 @@
+- name: Create the app folder
+  ansible.builtin.file:
+    path: /opt/blueprint
+    state: directory
+    mode: "0750"
+
+- name: Copy the app, its settings and the scripts
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../{{ item.from }}"
+    dest: /opt/blueprint/{{ item.to }}
+    mode: "{{ item.mode }}"
+    directory_mode: "0755"
+  loop:
+    - { from: app/, to: app/, mode: "0644" }
+    - { from: stack/, to: "", mode: "0644" }
+    - { from: scripts/, to: scripts/, mode: "0755" }
+
+# Made on the server and never leaves it. A rebuilt server gets a new one.
+- name: Choose a database password
+  ansible.builtin.shell: |
+    umask 077
+    openssl rand -hex 32 > /etc/blueprint/database-password
+  args:
+    creates: /etc/blueprint/database-password
+
+- name: Read the database password
+  ansible.builtin.slurp:
+    src: /etc/blueprint/database-password
+  register: database_password
+  no_log: true
+
+- name: Save the app's settings
+  ansible.builtin.copy:
+    dest: /opt/blueprint/secrets.env
+    content: |
+      SITE_DOMAIN={{ site_domain }}
+      DB_PASSWORD={{ database_password.content | b64decode | trim }}
+    mode: "0600"
+  no_log: true
+
+- name: Put the app live
+  ansible.builtin.command: /opt/blueprint/scripts/deploy.sh
+  register: deployment
+  changed_when: "'Deployed' in deployment.stdout"

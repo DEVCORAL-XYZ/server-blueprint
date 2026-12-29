@@ -1,0 +1,43 @@
+- name: Create the admin account
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    shell: /bin/bash
+    groups: sudo
+    append: true
+
+- name: Allow the admin's SSH key
+  ansible.posix.authorized_key:
+    user: "{{ admin_user }}"
+    key: "{{ admin_public_key }}"
+
+- name: Let the admin use sudo without a password
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/blueprint-admin
+    content: "{{ admin_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    mode: "0440"
+    validate: visudo -cf %s
+
+# The name starts with 00 because SSH keeps the first value it reads.
+- name: Allow SSH keys only, and never root
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-blueprint.conf
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+    mode: "0600"
+    validate: sshd -t -f %s
+  notify: Reload SSH
+
+- name: Open the ports for SSH and the website
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: ["22", "80", "443"]
+
+- name: Block everything else that comes in
+  community.general.ufw:
+    state: enabled
+    default: deny
+    direction: incoming

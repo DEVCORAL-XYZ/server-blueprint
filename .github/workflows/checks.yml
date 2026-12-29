@@ -1,0 +1,30 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck -x scripts/*.sh tests/*.sh
+      - run: pipx install ansible-lint && pipx inject ansible-lint ansible
+      - run: ansible-lint --offline --profile production site.yml
+        working-directory: ansible
+
+  image-scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag blueprint-app:scan app
+      - name: Look for known vulnerabilities that have a fix
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.77.0 image --ignore-unfixed --severity HIGH,CRITICAL
+          --exit-code 1 blueprint-app:scan
