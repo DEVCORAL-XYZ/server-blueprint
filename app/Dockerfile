@@ -1,4 +1,4 @@
-FROM node:24-alpine
+FROM node:26-alpine
 
 # Security fixes released since the base image was made.
 RUN apk upgrade --no-cache
